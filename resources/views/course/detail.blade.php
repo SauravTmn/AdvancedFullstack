@@ -1,12 +1,16 @@
 <x-layouts.app title="Course Details">
     <h1>Course Details</h1>
-    <p><strong>ID:</strong> {{ $course->id }}</p>
-    <p><strong>Name:</strong> {{ $course->name }}</p>
-    <p><strong>Description:</strong> {{ $course->description }}</p>
-    <p><strong>Duration:</strong> {{ $course->duration }} weeks</p>
-    <p><strong>Fee:</strong> {{ number_format($course->fee, 2) }}</p>
-    <p><strong>Difficulty:</strong> {{ $course->difficulty }}</p>
-    <p><strong>Active:</strong> {{ $course->is_active ? 'Yes' : 'No' }}</p>
-    <a href="{{ route('courses.edit', $course) }}" class="btn">Edit Course</a>
+
+    <p><span class="label">ID:</span> {{ $course->id }}</p>
+    <p><span class="label">Name:</span> {{ $course->name }}</p>
+    <p><span class="label">Description:</span> {{ $course->description }}</p>
+    <p><span class="label">Duration:</span> {{ $course->duration }} weeks</p>
+    <p><span class="label">Fee:</span> {{ $course->fee }}</p>
+    <p><span class="label">Difficulty:</span> {{ $course->difficulty }}</p>
+    <p><span class="label">Active:</span> {{ $course->is_active ? 'Yes' : 'No' }}</p>
+
+    <br>
+    <a href="{{ route('courses.edit', $course) }}">Edit Course</a>
+    <br><br>
     <a href="{{ route('courses.index') }}">Back to Courses</a>
 </x-layouts.app>

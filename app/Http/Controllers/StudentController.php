@@ -3,64 +3,78 @@
 namespace App\Http\Controllers;
 
 use App\Models\Student;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class StudentController extends Controller
 {
-    public function index(Request $request): View
+    /**
+     * The number of students returned per page.
+     */
+    private const PER_PAGE = 5;
+
+    public function index(): View
     {
-        return view('student.list', [
-            'students' => $request->user()->role === 'admin'
-                ? Student::latest()->get()
-                : $request->user()->students()->latest()->get(),
+        return view('student.list');
+    }
+
+    public function data(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search'));
+        $page = max(1, (int) $request->query('page', 1));
+
+        $query = Student::query();
+
+        if ($search !== '') {
+            $query->where(function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        $total = $query->count();
+
+        $students = $query
+            ->orderBy('id')
+            ->skip(($page - 1) * self::PER_PAGE)
+            ->take(self::PER_PAGE)
+            ->get();
+
+        return response()->json([
+            'students' => $students,
+            'current_page' => $page,
+            'last_page' => max(1, (int) ceil($total / self::PER_PAGE)),
         ]);
     }
 
-    public function create(): View
+    public function create()
     {
-        return view('student.create', [
-            'student' => new Student,
-        ]);
+        return view('student.create');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request)
     {
-        $attributes = $request->validate($this->rules());
-        $student = $request->user()->role === 'admin'
-            ? Student::create($attributes)
-            : $request->user()->students()->create($attributes);
+        $student = Student::create($request->validate($this->rules()));
 
         return redirect()
             ->route('students.index')
             ->with('success', "Student {$student->name} created successfully!");
     }
 
-    public function show(Student $student): View
+    public function show(Student $student)
     {
-        Gate::authorize('manage-student', $student);
-
-        return view('student.detail', [
-            'student' => $student,
-        ]);
+        return view('student.detail', ['student' => $student]);
     }
 
-    public function edit(Student $student): View
+    public function edit(Student $student)
     {
-        Gate::authorize('manage-student', $student);
-
-        return view('student.edit', [
-            'student' => $student,
-        ]);
+        return view('student.edit', ['student' => $student]);
     }
 
-    public function update(Request $request, Student $student): RedirectResponse
+    public function update(Request $request, Student $student)
     {
-        Gate::authorize('manage-student', $student);
-
         $student->update($request->validate($this->rules($student)));
 
         return redirect()
@@ -68,10 +82,8 @@ class StudentController extends Controller
             ->with('success', 'Student updated successfully!');
     }
 
-    public function destroy(Student $student): RedirectResponse
+    public function destroy(Student $student)
     {
-        Gate::authorize('manage-student', $student);
-
         $student->delete();
 
         return redirect()
@@ -82,16 +94,13 @@ class StudentController extends Controller
     private function rules(?Student $student = null): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => 'required|string|max:255',
             'email' => [
-                'required',
-                'email',
-                'max:255',
-                Rule::unique('students', 'email')->ignore($student?->id),
+                'required', 'email', 'max:255', Rule::unique('students')->ignore($student?->id),
             ],
-            'phone' => ['nullable', 'string', 'max:20'],
-            'address' => ['nullable', 'string', 'max:500'],
-            'date_of_birth' => ['nullable', 'date'],
+            'phone' => 'required|string|max:20',
+            'address' => 'nullable|string|max:500',
+            'date_of_birth' => 'nullable|date',
         ];
     }
 }

@@ -7,12 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Course extends Model
 {
-    protected $attributes = [
-        'is_active' => true,
-    ];
-
     protected $fillable = [
-        'user_id',
         'name',
         'description',
         'duration',
@@ -21,14 +16,9 @@ class Course extends Model
         'is_active',
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'is_active' => 'boolean',
-            'fee' => 'decimal:2',
-        ];
-    }
-
+    /**
+     * The user who owns the course.
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

@@ -31,13 +31,11 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * The courses owned by the user.
+     */
     public function courses(): HasMany
     {
         return $this->hasMany(Course::class);
-    }
-
-    public function students(): HasMany
-    {
-        return $this->hasMany(Student::class);
     }
 }

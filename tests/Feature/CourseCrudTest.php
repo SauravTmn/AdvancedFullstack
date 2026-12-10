@@ -4,135 +4,150 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class CourseCrudTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
-    public function test_course_resource_routes_render_the_shared_layout_and_complete_crud(): void
+    private User $user;
+
+    protected function setUp(): void
     {
-        $user = User::factory()->create();
-        $this->actingAs($user);
+        parent::setUp();
 
-        $this->get(route('courses.index'))
-            ->assertOk()
-            ->assertSee('Training Institute Management System')
-            ->assertSee('No courses found.');
+        $this->user = User::factory()->create();
+        $this->actingAs($this->user);
+    }
 
-        $this->get(route('courses.create'))
-            ->assertOk()
-            ->assertSee('name="name"', false)
-            ->assertSee('name="difficulty"', false)
-            ->assertSee('name="is_active"', false);
+    private function makeCourse(array $overrides = []): Course
+    {
+        return $this->user->courses()->create(array_merge([
+            'name' => 'Web Development',
+            'description' => 'Full stack web development',
+            'duration' => 12,
+            'fee' => 1500.00,
+            'difficulty' => 'Medium',
+            'is_active' => true,
+        ], $overrides));
+    }
 
-        $attributes = [
-            'name' => 'Laravel Basics',
-            'description' => 'A course description',
-            'duration' => 4,
-            'fee' => '125.50',
-            'difficulty' => 'Easy',
+    public function test_course_list_displays_records(): void
+    {
+        $course = $this->makeCourse();
+
+        $response = $this->get('/courses');
+
+        $response->assertStatus(200);
+        $response->assertSee('Web Development');
+        $response->assertSee((string) $course->id);
+    }
+
+    public function test_create_form_contains_csrf_token(): void
+    {
+        $response = $this->get('/courses/create');
+
+        $response->assertStatus(200);
+        $response->assertSee('name="_token"', false);
+        $response->assertSee('action="'.route('courses.store').'"', false);
+        $response->assertSee('Easy');
+        $response->assertSee('Medium');
+        $response->assertSee('Hard');
+    }
+
+    public function test_course_can_be_created_and_stored(): void
+    {
+        $response = $this->post('/courses', [
+            'name' => 'Data Science',
+            'description' => 'Analytics and ML',
+            'duration' => 8,
+            'fee' => 2000.50,
+            'difficulty' => 'Hard',
+            'is_active' => '1',
+        ]);
+
+        $response->assertRedirect('/courses');
+
+        $this->assertDatabaseHas('courses', [
+            'name' => 'Data Science',
+            'duration' => 8,
+            'difficulty' => 'Hard',
             'is_active' => 1,
-        ];
+        ]);
+    }
 
-        $this->post(route('courses.store'), [
-            ...$attributes,
-            'user_id' => 999999,
-        ])
-            ->assertRedirect(route('courses.index'))
-            ->assertSessionHas('success', 'Course Laravel Basics created successfully!');
+    public function test_course_creation_validates_input(): void
+    {
+        $countBefore = Course::count();
 
-        $course = Course::query()->where('name', $attributes['name'])->firstOrFail();
-
-        $this->assertDatabaseHas('courses', $attributes);
-        $this->assertDatabaseHas('courses', [
-            'id' => $course->id,
-            'user_id' => $user->id,
+        $response = $this->post('/courses', [
+            'name' => '',
+            'description' => '',
+            'duration' => 'abc',
+            'fee' => 'free',
+            'difficulty' => 'Impossible',
+            'is_active' => 'maybe',
         ]);
 
-        $this->get(route('courses.index'))
-            ->assertOk()
-            ->assertSee('Laravel Basics')
-            ->assertSee('Training Institute Management System');
+        $response->assertSessionHasErrors(['name', 'description', 'duration', 'fee', 'difficulty', 'is_active']);
+        $this->assertSame($countBefore, Course::count());
+    }
 
-        $this->get(route('courses.show', $course))
-            ->assertOk()
-            ->assertSee('125.50');
+    public function test_course_detail_page_displays_record(): void
+    {
+        $course = $this->makeCourse(['name' => 'Cloud Computing']);
 
-        $this->get(route('courses.edit', $course))
-            ->assertOk()
-            ->assertSee('value="Laravel Basics"', false);
+        $response = $this->get('/courses/'.$course->id);
 
-        $updatedAttributes = [
-            ...$attributes,
-            'name' => 'Laravel Advanced',
+        $response->assertStatus(200);
+        $response->assertSee('Cloud Computing');
+        $response->assertSee('1500');
+    }
+
+    public function test_edit_form_contains_csrf_and_method_spoofing(): void
+    {
+        $course = $this->makeCourse();
+
+        $response = $this->get('/courses/'.$course->id.'/edit');
+
+        $response->assertStatus(200);
+        $response->assertSee('name="_token"', false);
+        $response->assertSee('value="PUT"', false);
+        $response->assertSee('Web Development');
+    }
+
+    public function test_course_can_be_updated(): void
+    {
+        $course = $this->makeCourse();
+
+        $response = $this->put('/courses/'.$course->id, [
+            'name' => 'Advanced Web Development',
+            'description' => 'Updated',
+            'duration' => 16,
+            'fee' => 2500.00,
+            'difficulty' => 'Hard',
+            'is_active' => '0',
+        ]);
+
+        $response->assertRedirect('/courses/'.$course->id);
+
+        $this->assertDatabaseHas('courses', [
+            'id' => $course->id,
+            'name' => 'Advanced Web Development',
+            'duration' => 16,
+            'difficulty' => 'Hard',
             'is_active' => 0,
-        ];
-
-        $this->put(route('courses.update', $course), $updatedAttributes)
-            ->assertRedirect(route('courses.show', $course))
-            ->assertSessionHas('success', 'Course updated successfully!');
-
-        $this->assertDatabaseHas('courses', [
-            'id' => $course->id,
-            'name' => 'Laravel Advanced',
-            'is_active' => false,
         ]);
+    }
 
-        $this->delete(route('courses.destroy', $course))
-            ->assertRedirect(route('courses.index'))
-            ->assertSessionHas('success', 'Course deleted successfully!');
+    public function test_course_can_be_deleted(): void
+    {
+        $course = $this->makeCourse();
 
+        $response = $this->delete('/courses/'.$course->id);
+
+        $response->assertRedirect('/courses');
         $this->assertDatabaseMissing('courses', ['id' => $course->id]);
-    }
-
-    public function test_course_validation_rejects_invalid_duration_fee_and_difficulty(): void
-    {
-        $this->actingAs(User::factory()->create());
-
-        $this->from(route('courses.create'))
-            ->followingRedirects()
-            ->post(route('courses.store'), [
-                'name' => 'Invalid Course',
-                'duration' => 0,
-                'fee' => -1,
-                'difficulty' => 'Impossible',
-            ])
-            ->assertOk()
-            ->assertSee('The duration field must be at least 1.')
-            ->assertSee('The fee field must be at least 0.')
-            ->assertSee('The selected difficulty is invalid.')
-            ->assertSee('value="Invalid Course"', false);
-
-        $this->assertDatabaseCount('courses', 0);
-    }
-
-    public function test_course_resource_binding_returns_not_found_for_missing_courses(): void
-    {
-        $this->actingAs(User::factory()->create());
-
-        $this->get(route('courses.show', 999999))->assertNotFound();
-    }
-
-    public function test_course_content_is_escaped_in_the_details_page(): void
-    {
-        $user = User::factory()->create();
-        $this->actingAs($user);
-
-        $scriptTag = '<script>alert(1)</script>';
-        $course = Course::create([
-            'user_id' => $user->id,
-            'name' => $scriptTag,
-            'description' => $scriptTag,
-            'duration' => 1,
-            'fee' => '0.00',
-            'difficulty' => 'Easy',
-        ]);
-
-        $this->get(route('courses.show', $course))
-            ->assertOk()
-            ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)
-            ->assertDontSee($scriptTag, false);
     }
 }

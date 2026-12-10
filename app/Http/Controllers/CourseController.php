@@ -3,30 +3,48 @@
 namespace App\Http\Controllers;
 
 use App\Models\Course;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CourseController extends Controller
 {
     public function index(Request $request): View
     {
-        return view('course.list', [
-            'courses' => $request->user()->role === 'admin'
-                ? Course::latest()->get()
-                : $request->user()->courses()->latest()->get(),
-        ]);
+        $user = $request->user();
+
+        $courses = $user->role === 'admin'
+            ? Course::latest()->get()
+            : $user->courses()->latest()->get();
+
+        return view('course.list', ['courses' => $courses]);
+    }
+
+    public function search(Request $request): JsonResponse
+    {
+        $search = trim((string) $request->query('search'));
+
+        $user = $request->user();
+
+        $query = $user->role === 'admin'
+            ? Course::query()
+            : $user->courses();
+
+        $courses = $query
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where('name', 'like', "%{$search}%");
+            })
+            ->latest()
+            ->get();
+
+        return response()->json($courses);
     }
 
     public function create(): View
     {
-        return view('course.create', [
-            'course' => new Course([
-                'difficulty' => 'Easy',
-            ]),
-        ]);
+        return view('course.create');
     }
 
     public function store(Request $request): RedirectResponse
@@ -42,18 +60,14 @@ class CourseController extends Controller
     {
         Gate::authorize('manage-course', $course);
 
-        return view('course.detail', [
-            'course' => $course,
-        ]);
+        return view('course.detail', ['course' => $course]);
     }
 
     public function edit(Course $course): View
     {
         Gate::authorize('manage-course', $course);
 
-        return view('course.edit', [
-            'course' => $course,
-        ]);
+        return view('course.edit', ['course' => $course]);
     }
 
     public function update(Request $request, Course $course): RedirectResponse
@@ -81,12 +95,12 @@ class CourseController extends Controller
     private function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
-            'duration' => ['required', 'integer', 'min:1'],
-            'fee' => ['required', 'numeric', 'min:0'],
-            'difficulty' => ['required', Rule::in(['Easy', 'Medium', 'Hard'])],
-            'is_active' => ['boolean'],
+            'name' => 'required|string|max:255',
+            'description' => 'required|string',
+            'duration' => 'required|integer|min:1',
+            'fee' => 'required|numeric|min:0',
+            'difficulty' => 'required|in:Easy,Medium,Hard',
+            'is_active' => 'required|boolean',
         ];
     }
 }

@@ -8,52 +8,55 @@ use App\Http\Requests\Student\UpdateStudentRequest;
 use App\Http\Resources\StudentResource;
 use App\Models\Student;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Facades\Gate;
 
 class StudentController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    /**
+     * Display a listing of students.
+     */
+    public function index(): AnonymousResourceCollection
     {
-        $students = $request->user()->role === 'admin'
-            ? Student::latest()->get()
-            : $request->user()->students()->latest()->get();
+        $students = Student::all();
 
         return StudentResource::collection($students);
     }
 
+    /**
+     * Store a newly created student.
+     */
     public function store(StoreStudentRequest $request): JsonResponse
     {
-        $student = $request->user()->role === 'admin'
-            ? Student::create($request->validated())
-            : $request->user()->students()->create($request->validated());
+        $student = Student::create($request->validated());
 
         return (new StudentResource($student))
             ->response()
             ->setStatusCode(201);
     }
 
+    /**
+     * Display the specified student.
+     */
     public function show(Student $student): StudentResource
     {
-        Gate::authorize('manage-student', $student);
-
         return new StudentResource($student);
     }
 
+    /**
+     * Update the specified student.
+     */
     public function update(UpdateStudentRequest $request, Student $student): StudentResource
     {
-        Gate::authorize('manage-student', $student);
-
         $student->update($request->validated());
 
         return new StudentResource($student->fresh());
     }
 
+    /**
+     * Remove the specified student.
+     */
     public function destroy(Student $student): JsonResponse
     {
-        Gate::authorize('manage-student', $student);
-
         $student->delete();
 
         return response()->json(null, 204);
